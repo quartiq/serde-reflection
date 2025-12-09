@@ -3,8 +3,8 @@
 
 use serde::{de::IntoDeserializer, Deserialize, Serialize};
 use serde_reflection::{
-    ContainerFormat, Error, Format, FormatHolder, Named, Samples, Tracer, TracerConfig, Value,
-    VariantFormat,
+    ContainerFormat, Deserializer, Error, Format, FormatHolder, Named, Samples, Tracer,
+    TracerConfig, Value, VariantFormat,
 };
 use std::collections::BTreeMap;
 
@@ -504,4 +504,28 @@ fn test_default_value_for_primitive_types() {
     let (format, value) = tracer.trace_type_once::<&str>(&samples).unwrap();
     assert_eq!(format, Format::Str);
     assert_eq!(value, "A borrowed str");
+}
+
+#[test]
+fn test_pending_enum() {
+    #[derive(Deserialize)]
+    enum E {
+        A,
+        B,
+    }
+
+    let mut tracer = Tracer::new(TracerConfig::default());
+    let samples = Samples::new();
+    let mut format = Format::unknown();
+    let deserializer = Deserializer::new(&mut tracer, &samples, &mut format);
+    E::deserialize(deserializer).unwrap();
+    format.reduce();
+    let Format::TypeName(name) = &format else {
+        panic!()
+    };
+    assert!(tracer.check_incomplete_enum(name).is_some());
+    assert_eq!(
+        tracer.registry(),
+        Err(Error::MissingVariants(vec!["E".to_owned()]))
+    );
 }
