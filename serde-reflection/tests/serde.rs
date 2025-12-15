@@ -560,14 +560,14 @@ fn test_deserializer() {
                 S::probe(field, deserializer).unwrap();
                 format.reduce();
                 if let Format::TypeName(name) = &format {
-                    if let Some(progress) = tracer.pend_enum(name) {
+                    if let Some(progress) = tracer.check_incomplete_enum(name) {
                         // If an attempt is made at retreiving the registry at this point
                         // the incomplete enum is still in incomplete_enums and we get an Err().
                         // If we had removed it from incomplete_enums, a registry retrieval at this point
                         // would (wrongly) succeed.
                         // assert!(tracer.registry().is_err());
                         assert!(
-                            !matches!(progress, serde_reflection::EnumProgress::Pending),
+                            !matches!(progress, serde_reflection::IncompleteEnumReason::Pending),
                             "failed to make progress tracing enum {name}"
                         );
                         // Restart the analysis to find more variants.
@@ -609,5 +609,29 @@ fn test_deserializer() {
             )
         )]
         .into()
+    );
+}
+
+#[test]
+fn test_pending_enum() {
+    #[derive(Deserialize)]
+    enum E {
+        A,
+        B,
+    }
+
+    let mut tracer = Tracer::new(TracerConfig::default());
+    let samples = Samples::new();
+    let mut format = Format::unknown();
+    let deserializer = Deserializer::new(&mut tracer, &samples, &mut format);
+    E::deserialize(deserializer).unwrap();
+    format.reduce();
+    let Format::TypeName(name) = &format else {
+        panic!()
+    };
+    assert!(tracer.check_incomplete_enum(name).is_some());
+    assert_eq!(
+        tracer.registry(),
+        Err(Error::MissingVariants(vec!["E".to_owned()]))
     );
 }
