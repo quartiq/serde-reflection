@@ -30,7 +30,7 @@ pub struct Tracer {
 
     /// Enums that have detected to be yet incomplete (i.e. missing variants)
     /// while tracing deserialization.
-    pub(crate) incomplete_enums: BTreeMap<String, EnumProgress>,
+    pub(crate) incomplete_enums: BTreeMap<String, IncompleteEnumReason>,
 
     /// Discriminant associated with each variant of each enum.
     pub(crate) discriminants: BTreeMap<(TypeId, VariantId<'static>), Discriminant>,
@@ -38,7 +38,7 @@ pub struct Tracer {
 
 /// Type of untraced enum variants
 #[derive(Copy, Clone, Debug)]
-pub enum EnumProgress {
+pub enum IncompleteEnumReason {
     /// There are variant names that have not yet been traced.
     NamedVariantsRemaining,
     /// There are variant numbers that have not yet been traced.
@@ -246,7 +246,8 @@ impl Tracer {
         Ok((format, value))
     }
 
-    /// Enable tracing of further variants of a incomplete enum.
+    /// Read the status of an enum and
+    /// enable tracing of further variants of a incomplete enum.
     ///
     /// Marks an enum name as pending in the map of incomplete enums
     /// and returns which type of variant tracing still needs to be performed.
@@ -258,10 +259,10 @@ impl Tracer {
     ///   performed, and
     /// * allow `Deserializer`/`trace_type_once` to make progress on a top level enum by
     ///   enabling tracing the next variant.
-    pub fn pend_enum(&mut self, name: &str) -> Option<EnumProgress> {
+    pub fn check_incomplete_enum(&mut self, name: &str) -> Option<IncompleteEnumReason> {
         self.incomplete_enums
             .get_mut(name)
-            .map(|p| std::mem::replace(p, EnumProgress::Pending))
+            .map(|p| std::mem::replace(p, IncompleteEnumReason::Pending))
     }
 
     /// Same as `trace_type_once` but if `T` is an enum, we repeat the process
@@ -276,13 +277,13 @@ impl Tracer {
             let (format, value) = self.trace_type_once::<T>(samples)?;
             values.push(value);
             if let Format::TypeName(name) = &format {
-                if let Some(progress) = self.pend_enum(name) {
+                if let Some(reason) = self.check_incomplete_enum(name) {
                     assert!(
-                        !matches!(progress, EnumProgress::Pending),
+                        !matches!(reason, IncompleteEnumReason::Pending),
                         "failed to make progress tracing enum {name}"
                     );
                     // Restart the analysis to find more variants of T.
-                    if let EnumProgress::NamedVariantsRemaining = progress {
+                    if let IncompleteEnumReason::NamedVariantsRemaining = reason {
                         values.pop().unwrap();
                     }
                     continue;
@@ -318,13 +319,13 @@ impl Tracer {
             let (format, value) = self.trace_type_once_with_seed(samples, seed.clone())?;
             values.push(value);
             if let Format::TypeName(name) = &format {
-                if let Some(progress) = self.pend_enum(name) {
+                if let Some(reason) = self.check_incomplete_enum(name) {
                     assert!(
-                        !matches!(progress, EnumProgress::Pending),
+                        !matches!(reason, IncompleteEnumReason::Pending),
                         "failed to make progress tracing enum {name}"
                     );
                     // Restart the analysis to find more variants of T.
-                    if let EnumProgress::NamedVariantsRemaining = progress {
+                    if let IncompleteEnumReason::NamedVariantsRemaining = reason {
                         values.pop().unwrap();
                     }
                     continue;

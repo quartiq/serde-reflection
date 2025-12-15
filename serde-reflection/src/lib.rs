@@ -372,5 +372,5 @@ pub use de::Deserializer;
 pub use error::{Error, Result};
 pub use format::{ContainerFormat, Format, FormatHolder, Named, Variable, VariantFormat};
 pub use ser::Serializer;
-pub use trace::{EnumProgress, Registry, Samples, Tracer, TracerConfig};
+pub use trace::{IncompleteEnumReason, Registry, Samples, Tracer, TracerConfig};
 pub use value::Value;
